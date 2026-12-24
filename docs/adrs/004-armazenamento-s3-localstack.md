@@ -9,6 +9,6 @@
   - Na reconciliação da DLQ, o orquestrador verifica se há um ZIP válido no S3 antes de confirmar falha definitiva.
 - **Consequências:**
   - *Positivas:* elimina acoplamento de volume compartilhado entre containers e oferece paridade real com a API S3 da AWS.
-  - *Negativas / Trade-offs:* exige script de inicialização (`localstack/init-aws.sh`) e versão fixada da imagem do LocalStack.
+  - *Negativas / Trade-offs:* exige provisionamento com Terraform (`infra/terraform`) e versão fixada da imagem do LocalStack.
 - **Alternativas descartadas:**
   - *Volume local compartilhado:* limitaria a simulação de réplicas independentes e divergiria de arquiteturas modernas em nuvem.
