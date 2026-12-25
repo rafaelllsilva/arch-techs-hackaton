@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: video-api
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:15432}/${POSTGRES_DB:fiapx}
+    username: ${POSTGRES_USER:fiapx}
+    password: ${POSTGRES_PASSWORD:fiapx-local}
+  mvc:
+    problemdetails:
+      enabled: true
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus

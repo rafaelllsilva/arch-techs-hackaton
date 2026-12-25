@@ -19,6 +19,22 @@ services:
       <<: *health
       test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
 
+  video-api:
+    profiles: [api, observability]
+    build: ./video-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-fiapx}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-fiapx}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-fiapx-local}
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/actuator/health"]
+
   localstack:
     image: localstack/localstack:3.8
     environment:

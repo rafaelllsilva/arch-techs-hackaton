@@ -1,6 +1,6 @@
 TF = docker compose run --rm --no-deps terraform
 
-.PHONY: up init plan observability check down logs
+.PHONY: up init plan api observability check down logs
 up: init
 	$(TF) apply -auto-approve
 
@@ -10,6 +10,9 @@ init:
 
 plan: init
 	$(TF) plan
+
+api:
+	docker compose up --build -d --wait video-api
 
 observability: PROFILE = --profile observability
 observability: up
