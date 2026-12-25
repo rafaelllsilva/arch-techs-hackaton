@@ -2,7 +2,7 @@
 
 ## 1. Visão Geral
 
-Esta arquitetura evolui o projeto base do hackathon (um fluxo síncrono/monolítico em Go) para uma solução distribuída em **dois microsserviços em Java (Spring Boot)**, com uma interface web independente (`fiapx-web` servida por **Nginx**), execução **100% local via Docker Compose**, **LocalStack (S3 + SQS)** e **PostgreSQL** com acesso exclusivo do orquestrador.
+Esta arquitetura evolui o projeto base do hackathon (um fluxo síncrono/monolítico em Go) para uma solução distribuída em **dois microsserviços em Java (Spring Boot)**, com uma interface web independente (`fiapx-web` servida por **Nginx**), execução **100% local via Docker Compose**, **LocalStack (S3 + SQS)** e **PostgreSQL** com acesso exclusivo da API de vídeos.
 
 Principais garantias arquiteturais:
 - **Aceite confiável (`202 Accepted`):** uso do padrão *Transactional Outbox* no PostgreSQL para evitar trabalhos órfãos se a publicação no SQS falhar.
@@ -15,7 +15,7 @@ Principais garantias arquiteturais:
 ```mermaid
 flowchart TB
     U[Usuário] --> WEB[fiapx-web · Nginx]
-    WEB -->|REST com JWT após login| API[orchestrator-api]
+    WEB -->|REST com JWT após login| API[video-api]
     API -->|Usuários, vídeos e outbox| DB[(PostgreSQL)]
     API -->|Notificação de erro| MAIL[Mailpit]
     subgraph LS[LocalStack]
@@ -36,12 +36,16 @@ flowchart TB
 
 ## 3. Componentes
 
+A `video-api` é a única responsável por gravar o estado oficial do vídeo. O `video-worker` coordena o processamento de cada solicitação, da leitura do original até a entrega do ZIP e a publicação do resultado. A API não comanda cada etapa do FFmpeg e o worker não acessa o banco nem envia e-mails.
+
+A API se organiza por responsabilidade: `usuario` cuida de identidade e acesso, `video` gerencia propriedade e ciclo de vida, e `notificacao` entrega os avisos de falha confirmada. Uma falha de SMTP só deve repetir a entrega do aviso, não a extração de imagens.
+
 | Componente | Responsabilidade |
 |---|---|
-| `fiapx-web` (Nginx) | Serve HTML/CSS/JS estático e faz proxy reverso de `/api/*` para o `orchestrator-api` (removendo o prefixo `/api`). |
-| `orchestrator-api` (Java) | Autenticação JWT, upload para S3, transação de vídeo + outbox no PostgreSQL, publicador da outbox no SQS, consumo de resultados e reconciliação da DLQ, download do ZIP e envio de e-mail via Mailpit. |
+| `fiapx-web` (Nginx) | Serve HTML/CSS/JS estático e faz proxy reverso de `/api/*` para a `video-api` (removendo o prefixo `/api`). |
+| `video-api` (Java) | Autenticação JWT, upload para S3, transação de vídeo + outbox no PostgreSQL, publicador da outbox no SQS, consumo de resultados e reconciliação da DLQ, download do ZIP e envio de e-mail via Mailpit. |
 | `video-worker` (Java + FFmpeg) | Consome `video-process-request`, publica `PROCESSANDO`, extrai frames (`fps=1`), gera `.zip`, envia para o S3 e publica `CONCLUIDO` ou `ERRO` em `video-process-result`. Não acessa o PostgreSQL. |
-| `PostgreSQL` | Banco único com acesso exclusivo do `orchestrator-api` (`users`, `videos`, `outbox_events`, `processed_events`). |
+| `PostgreSQL` | Banco único com acesso exclusivo da `video-api` (`users`, `videos`, `outbox_events`, `processed_events`). |
 | `LocalStack` (S3 + SQS) | Emulação local de object storage (`fiapx-videos`) e filas (`video-process-request`, `video-process-result`, `video-process-request-dlq`). |
 | `Mailpit` | Servidor SMTP local com interface web para inspecionar e-mails de erro na demonstração. |
 | `Prometheus + Grafana` | Coleta e visualização de métricas via Spring Boot Actuator / Micrometer. |
@@ -50,10 +54,10 @@ flowchart TB
 
 | Estado | Quando registrar | Origem |
 |---|---|---|
-| `PENDENTE` | Upload aceito e gravado com outbox no banco | `orchestrator-api` |
+| `PENDENTE` | Upload aceito e gravado com outbox no banco | `video-api` |
 | `PROCESSANDO` | Worker iniciou a extração/empacotamento | `video-worker` (via `video-process-result`) |
 | `CONCLUIDO` | ZIP salvo no S3 e confirmado | `video-worker` (via `video-process-result`) |
-| `ERRO` | Falha definitiva confirmada ou DLQ reconciliada | `video-worker` ou `orchestrator-api` |
+| `ERRO` | Falha definitiva confirmada ou DLQ reconciliada | `video-worker` ou `video-api` |
 
 **Regras de consistência:**
 - A API aceita `CONCLUIDO` ou `ERRO` mesmo se o aviso de `PROCESSANDO` não tiver chegado antes.
@@ -62,7 +66,7 @@ flowchart TB
 
 ## 5. Contratos de Mensagens (SQS)
 
-### `video-process-request` (Orquestrador → Worker)
+### `video-process-request` (`video-api` → `video-worker`)
 ```json
 {
   "eventId": "uuid-do-evento",
@@ -72,9 +76,9 @@ flowchart TB
   "attempt": 1
 }
 ```
-*(Sem `userEmail`: o orquestrador já conhece o destinatário no banco.)*
+*(Sem `userEmail`: a API de vídeos já conhece o destinatário no banco.)*
 
-### `video-process-result` (Worker → Orquestrador)
+### `video-process-result` (`video-worker` → `video-api`)
 ```json
 {
   "eventId": "uuid-do-evento",

@@ -12,7 +12,7 @@ plan: init
 	$(TF) plan
 
 api:
-	docker compose up --build -d --wait orchestrator-api
+	docker compose up --build -d --wait video-api
 
 observability: PROFILE = --profile observability
 observability: up

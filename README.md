@@ -1,19 +1,21 @@
 # FIAP X — ArchTechs
 
-Infraestrutura local e base do `orchestrator-api` (Java 21 e Spring Boot). A API expõe saúde e métricas. Autenticação, upload, processamento, publicação de eventos e interface web ainda não estão implementados.
+Infraestrutura local e base da `video-api` (Java 21 e Spring Boot). A API expõe saúde e métricas. Autenticação, upload, processamento, publicação de eventos e interface web ainda não estão implementados.
 
-## Orquestrador
+## API de Vídeos
 
 ```sh
 make api   # compila a imagem, inicia PostgreSQL e API e aguarda a saúde
 curl http://localhost:8080/actuator/health
 ```
 
-Sem Make: `docker compose up --build -d --wait orchestrator-api`. A porta publicada é configurável por `API_PORT`. Para iniciar no computador em vez do container, suba apenas `docker compose up -d --wait postgres`, entre em `orchestrator-api` e rode `./mvnw spring-boot:run` com JDK 21. Se alterou os padrões do `.env`, exporte as variáveis `POSTGRES_*` no terminal ou IDE. Não execute as duas instâncias na mesma porta.
+Sem Make: `docker compose up --build -d --wait video-api`. A porta publicada é configurável por `API_PORT`. Para iniciar no computador em vez do container, suba apenas `docker compose up -d --wait postgres`, entre em `video-api` e rode `./mvnw spring-boot:run` com JDK 21. Se alterou os padrões do `.env`, exporte as variáveis `POSTGRES_*` no terminal ou IDE. Não execute as duas instâncias na mesma porta.
 
-Para testar, com Docker ativo e JDK 21, execute `./mvnw clean verify` dentro de `orchestrator-api` (`mvnw.cmd clean verify` no Windows). O Testcontainers cria um PostgreSQL descartável; os testes não dependem do banco local nem do LocalStack. O workflow do GitHub Actions também valida o Compose e constrói a imagem.
+Para testar, com Docker ativo e JDK 21, execute `./mvnw clean verify` dentro de `video-api` (`mvnw.cmd clean verify` no Windows). O Testcontainers cria um PostgreSQL descartável; os testes não dependem do banco local nem do LocalStack. O workflow do GitHub Actions também valida o Compose e constrói a imagem.
 
 ### Linguagem do domínio
+
+Em `br.com.fiap.fiapx`, o pacote `video` contém o modelo e a persistência atuais. Os pacotes `usuario` e `notificacao` documentam os limites das próximas entregas, sem implementar autenticação ou envio de mensagens. O `video-worker` coordena as etapas de processamento de mídia e não acessa o banco da API.
 
 Organize por contexto, com nomes em português brasileiro no código próprio. No contexto `video`, `dominio` contém `Video` e `EstadoVideo` sem Spring ou JPA, `aplicacao` define a porta `RepositorioDeVideos` e `infraestrutura` adapta a persistência. O estado inicial é `PENDENTE`. A chave do original usa o identificador do vídeo, não o nome do arquivo. A consulta exige o identificador do proprietário; a futura autenticação deverá fornecê-lo.
 
@@ -48,7 +50,7 @@ O `.env` é opcional: copie `.env.example` para `.env` antes de iniciar se preci
 | SMTP de teste | `localhost:1025` | `mailpit:1025` |
 | Caixa de entrada | [Mailpit](http://localhost:8025) | `mailpit:8025` |
 
-**PostgreSQL:** banco e usuário `fiapx`, senha `fiapx-local`. O volume `pgdata` preserva o banco após `make down`. As variáveis de inicialização do Postgres só se aplicam a um volume vazio. As migrations em `orchestrator-api/src/main/resources/db/migration` são aplicadas ao iniciar a API; o Hibernate valida o mapeamento.
+**PostgreSQL:** banco e usuário `fiapx`, senha `fiapx-local`. O volume `pgdata` preserva o banco após `make down`. As variáveis de inicialização do Postgres só se aplicam a um volume vazio. As migrations em `video-api/src/main/resources/db/migration` são aplicadas ao iniciar a API; o Hibernate valida o mapeamento.
 
 **LocalStack:** região `us-east-1`, chave e segredo `test`. Configure o endpoint da tabela no SDK e use acesso por caminho (path-style) no S3. O Terraform em `infra/terraform` cria o bucket `fiapx-videos` e as filas:
 
@@ -64,7 +66,7 @@ O conteúdo do LocalStack é temporário. Após reiniciá-lo, execute `make up` 
 
 ## Observabilidade opcional
 
-Use `make observability` ou `docker compose --profile observability up -d --wait`. O [Grafana](http://localhost:3000) (`admin` / `fiapx-local`) já aponta para o [Prometheus](http://localhost:9090). O perfil inclui o orquestrador. Em Explore, consulte `up{job="orchestrator-api"}`: o valor `1` indica que o Prometheus coletou `/actuator/prometheus` com sucesso.
+Use `make observability` ou `docker compose --profile observability up -d --wait`. O [Grafana](http://localhost:3000) (`admin` / `fiapx-local`) já aponta para o [Prometheus](http://localhost:9090). O perfil inclui a API de vídeos. Em Explore, consulte `up{job="video-api"}`: o valor `1` indica que o Prometheus coletou `/actuator/prometheus` com sucesso.
 
 ## Operação
 

@@ -1,4 +1,4 @@
-# C4 Model: Diagrama de Componentes
+# C4 Model: Diagrama de Containers
 
 Visão macro da arquitetura do projeto da Fase 5 (Hackaton) — Sistema de Processamento de Vídeos (FIAP X).
 
@@ -20,8 +20,8 @@ flowchart TB
     direction TB
 
     web["<b>fiapx-web</b><br/><i>[Nginx]</i><br/>Interface web e proxy reverso para a API"]
-    api["<b>orchestrator-api</b><br/><i>[Java · Spring Boot]</i><br/>Autenticação, uploads, outbox, resultados, DLQ e notificações"]
-    worker["<b>video-worker</b><br/><i>[Java · Spring Boot + FFmpeg]</i><br/>Extrai frames dos vídeos e gera o ZIP"]
+    api["<b>video-api</b><br/><i>[Java · Spring Boot]</i><br/>Gerencia usuários, vídeos, estados e notificações"]
+    worker["<b>video-worker</b><br/><i>[Java · Spring Boot + FFmpeg]</i><br/>Coordena extração de frames, geração e envio do ZIP"]
     pg[("<b>PostgreSQL</b><br/><i>[Banco relacional]</i><br/>Usuários, vídeos, outbox e eventos processados")]
     mailpit["<b>Mailpit</b><br/><i>[Servidor SMTP local]</i><br/>Recebe os e-mails de erro"]
     obs["<b>Prometheus + Grafana</b><br/><i>[Observabilidade]</i><br/>Coleta e exibe métricas dos serviços"]
@@ -40,8 +40,7 @@ flowchart TB
   api     -->|"<i>Envia original e lê ZIP</i><br/>[S3 API]"| s3
   api     -->|"<i>Publica solicitações e consome resultados e DLQ</i><br/>[SQS API]"| sqs
   api     -.->|"<i>Envia e-mail de erro</i><br/>[SMTP]"| mailpit
-  sqs     -->|"<i>Entrega trabalho</i><br/>[SQS API]"| worker
-  worker  -->|"<i>Publica início e resultado</i><br/>[SQS API]"| sqs
+  sqs    <-->|"<i>Worker recebe solicitações<br/>e publica início e resultado</i><br/>[SQS API]"| worker
   worker  -->|"<i>Lê original e envia ZIP</i><br/>[S3 API]"| s3
   obs     -.->|"<i>Coleta métricas</i><br/>[Actuator / Micrometer]"| api
   obs     -.->|"<i>Coleta métricas</i><br/>[Actuator / Micrometer]"| worker
